@@ -378,11 +378,42 @@
                     </el-input>
                   </el-form-item>
                   <el-form-item label="购买数量">
-                    <el-input
-                      v-model="item.buyamount"
-                      readonly
-                      class="read-only-input"
-                    />
+                    <div class="buy-amount-editor">
+                      <el-input-number
+                        v-model="item.buyamount"
+                        :min="1"
+                        :max="1000"
+                        :step="1"
+                        :precision="0"
+                        :class="{
+                          'buy-amount-modified':
+                            Number(item.buyamount) !==
+                            Number(originalBuyAmounts[index]),
+                        }"
+                      />
+                      <template
+                        v-if="
+                          Number(item.buyamount) !==
+                          Number(originalBuyAmounts[index])
+                        "
+                      >
+                        <el-button
+                          size="small"
+                          type="primary"
+                          :icon="CircleCheck"
+                          @click="saveBuyAmount(index)"
+                        >
+                          保存
+                        </el-button>
+                        <el-button
+                          size="small"
+                          :icon="Close"
+                          @click="cancelBuyAmountChange(index)"
+                        >
+                          取消
+                        </el-button>
+                      </template>
+                    </div>
                   </el-form-item>
                   <el-form-item label="金额小计">
                     <el-input
@@ -639,13 +670,9 @@
               <el-icon><FolderOpened /></el-icon>
               <h3>文件列表</h3>
             </div>
-            <div class="form-line">
+            <div class="form-line order-files-line">
               <!-- 需求说明文件 -->
-              <el-form-item
-                label="需求说明文件"
-                class="file-form-item"
-                style="width: 45%"
-              >
+              <el-form-item label="需求说明文件" class="file-form-item">
                 <div class="file-upload-wrapper">
                   <el-upload
                     :action="store.state.uploadApi"
@@ -684,11 +711,7 @@
               </el-form-item>
 
               <!-- 项目结项证明文件 handleRemoveFinishFile-->
-              <el-form-item
-                label="结项证明文件"
-                class="file-form-item"
-                style="width: 45%"
-              >
+              <el-form-item label="结项证明文件" class="file-form-item">
                 <div class="file-upload-wrapper">
                   <el-upload
                     :action="store.state.uploadApi"
@@ -724,6 +747,40 @@
                     暂无文件
                   </div>
                 </div>
+              </el-form-item>
+              <el-form-item
+                v-if="
+                  state.orderInfoForm.status < 0 &&
+                  state.orderInfoForm.realcancelfilename
+                "
+                label="取消订单说明"
+                class="file-form-item cancel-file-form-item"
+              >
+                <template #label>
+                  <span class="cancel-file-label">
+                    <span>取消订单说明</span>
+                    <span
+                      v-if="cancelOrderReason"
+                      class="cancel-order-reason"
+                    >
+                      {{ cancelOrderReason }}
+                    </span>
+                  </span>
+                </template>
+                <a
+                  :href="`https://mvpme82.cloud/data/${state.orderInfoForm.realcancelfilename}`"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="cancel-file-link"
+                >
+                  <span class="cancel-file-thumbnail">
+                    <el-icon><Document /></el-icon>
+                    <span>PDF</span>
+                  </span>
+                  <span class="cancel-file-name">
+                    {{ state.orderInfoForm.realcancelfilename }}
+                  </span>
+                </a>
               </el-form-item>
             </div>
             <div class="form-line">
@@ -912,6 +969,8 @@ const state = reactive({
     contractprice: "",
     status: "",
     finishfiles: "",
+    realcancelfilename: "",
+    cancelcode: "",
     terminatedesc: "",
     useractionrecords: "",
     contractfile: "",
@@ -973,7 +1032,22 @@ const state = reactive({
     { id: -4, title: "主管审核拒绝" },
     { id: -5, title: "申请取消" },
   ],
+  cancelorderreasons: [],
 });
+
+const cancelOrderReason = computed(() => {
+  const cancelcode = state.orderInfoForm.cancelcode;
+  if (cancelcode === "" || cancelcode === null || cancelcode === undefined) {
+    return "";
+  }
+
+  const matchingReason = state.cancelorderreasons.find(
+    (item) => String(item.cancelcode) === String(cancelcode),
+  );
+  return matchingReason?.cancelreason || "";
+});
+
+const originalBuyAmounts = ref([]);
 
 const getCategories = () => {
   // 访问接口给两个category赋值
@@ -1061,14 +1135,68 @@ const getSupplierInfo = (bcompanyid) => {
 const parseOrderContent = (contentStr) => {
   if (!contentStr) {
     state.orderContentList = [];
+    originalBuyAmounts.value = [];
     return;
   }
   try {
     state.orderContentList = JSON.parse(contentStr);
+    originalBuyAmounts.value = state.orderContentList.map((item) =>
+      Number(item.buyamount),
+    );
   } catch (e) {
     console.warn("解析订单内容失败:", e);
     state.orderContentList = [];
+    originalBuyAmounts.value = [];
   }
+};
+
+const cancelBuyAmountChange = (index) => {
+  state.orderContentList[index].buyamount = originalBuyAmounts.value[index];
+};
+
+const saveBuyAmount = (index) => {
+  const newBuyAmount = Number(state.orderContentList[index].buyamount);
+  if (
+    !Number.isInteger(newBuyAmount) ||
+    newBuyAmount < 1 ||
+    newBuyAmount > 1000
+  ) {
+    ElMessage.warning("购买数量必须为1至1000之间的整数！");
+    return;
+  }
+
+  ElMessageBox.confirm(
+    `确认将购买数量修改为${newBuyAmount}吗？`,
+    "修改购买数量",
+    {
+      confirmButtonText: "确认",
+      cancelButtonText: "取消",
+      type: "warning",
+    },
+  )
+    .then(() => {
+      request
+        .post("/updateorderbuyamount", {
+          orderid: state.orderInfoForm.id,
+          neworderbyamount: newBuyAmount,
+          userid: store.state.userinfo.userid,
+          username: store.state.userinfo.username,
+        })
+        .then((res) => {
+          if (res && (res.retcode === 200 || res.retcode === "200")) {
+            state.showOrderInfoDialog = false;
+            getOrders();
+          } else {
+            ElMessage.error("修改购买数量失败，请重试");
+          }
+        })
+        .catch(() => {
+          ElMessage.error("修改购买数量失败，请重试");
+        });
+    })
+    .catch(() => {
+      ElMessage.info("已取消操作");
+    });
 };
 
 // 显示企业类型
@@ -1444,6 +1572,7 @@ const onCompanyTableRowDBClicked = (row, column, event) => {
     bcompanycpmail: "",
   };
   state.orderContentList = [];
+  originalBuyAmounts.value = [];
   state.orderActionList = [];
   state.contractFileList = [];
   state.finishFileList = [];
@@ -1611,6 +1740,7 @@ const resetOrderForm = () => {
     bcompanycpmail: "",
   };
   state.orderContentList = [];
+  originalBuyAmounts.value = [];
   state.orderActionList = [];
   state.contractFileList = [];
   state.finishFileList = [];
@@ -1668,10 +1798,21 @@ const handleContractPriceChange = (newValue) => {
   }
 };
 
+const getcancelorderreasons = () => {
+  request.post("/getcancelorderreasons", {}).then((res) => {
+    if (res && res.retcode === "200" && res.data) {
+      state.cancelorderreasons = res.data;
+    } else {
+      ElMessage.error("获取取消订单原因列表失败！");
+    }
+  });
+};
+
 // 组件挂载时加载数据
 onMounted(() => {
   getOrders();
   getCategories();
+  getcancelorderreasons();
 });
 </script>
 
@@ -1881,6 +2022,12 @@ onMounted(() => {
       flex-direction: row;
       justify-content: space-between;
     }
+
+    .order-files-line {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+      gap: 16px;
+    }
   }
 
   // 订单内容样式
@@ -1897,6 +2044,17 @@ onMounted(() => {
       .item-title {
         font-weight: 500;
         color: #333;
+      }
+
+      .buy-amount-editor {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .buy-amount-modified :deep(.el-input__inner) {
+        color: #f56c6c;
       }
     }
 
@@ -1955,6 +2113,27 @@ onMounted(() => {
     flex-direction: column;
   }
 
+  .cancel-file-form-item :deep(.el-form-item__label) {
+    width: auto !important;
+    justify-content: flex-start;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .cancel-file-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .cancel-order-reason {
+    color: #606266;
+    font-weight: normal;
+    text-align: left;
+  }
+
   .file-upload-wrapper {
     margin-top: 5px;
   }
@@ -1985,6 +2164,47 @@ onMounted(() => {
     align-items: center;
     gap: 4px;
     padding: 8px 0;
+  }
+
+  .cancel-file-link {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 12px;
+    color: inherit;
+    text-decoration: none;
+
+    &:hover .cancel-file-name {
+      color: #409eff;
+    }
+  }
+
+  .cancel-file-thumbnail {
+    width: 56px;
+    height: 68px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: #f56c6c;
+    border: 1px solid #f3b2b2;
+    border-radius: 4px;
+    background: #fff5f5;
+    font-size: 12px;
+
+    .el-icon {
+      font-size: 28px;
+    }
+  }
+
+  .cancel-file-name {
+    min-width: 0;
+    flex: 1;
+    color: #606266;
+    text-align: left;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .terminate-textarea {

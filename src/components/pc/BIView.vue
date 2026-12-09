@@ -292,10 +292,17 @@
       <div class="section section-usage-statistics">
         <div class="section-head">
           <h2>权益使用量统计分析</h2>
+          <el-input
+            v-model.trim="usageCompanyNameFilter"
+            class="usage-company-filter"
+            clearable
+            placeholder="输入企业名称筛选"
+          />
         </div>
         <el-table
-          :data="state.usageStatistics"
+          :data="filteredUsageStatistics"
           style="width: 100%"
+          max-height="70vh"
           border
           stripe
           class="usage-statistics-table"
@@ -398,6 +405,7 @@ const loading = ref(false);
 const hasLoaded = ref(false);
 const updatedAt = ref(0);
 const biPayload = ref({});
+const usageCompanyNameFilter = ref("");
 
 const state = reactive({
   totalCompanies: 0,
@@ -457,6 +465,18 @@ const updatedAtText = computed(() => {
   return new Date(updatedAt.value).toLocaleString("zh-CN", {
     hour12: false,
   });
+});
+
+const filteredUsageStatistics = computed(() => {
+  const keyword = usageCompanyNameFilter.value.toLowerCase();
+  if (!keyword) {
+    return state.usageStatistics;
+  }
+  return state.usageStatistics.filter((row) =>
+    String(row.ccompanyname ?? "")
+      .toLowerCase()
+      .includes(keyword),
+  );
 });
 
 const getByPath = (obj, path) => {
@@ -1442,6 +1462,10 @@ onMounted(() => {
   font-weight: 700;
 }
 
+.usage-company-filter {
+  width: 240px;
+}
+
 .section-head span {
   font-size: 13px;
   color: var(--text-sub);
@@ -1732,6 +1756,10 @@ onMounted(() => {
   .section-head {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .usage-company-filter {
+    width: 100%;
   }
 }
 
