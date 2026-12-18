@@ -383,8 +383,8 @@
                         v-model="item.buyamount"
                         :min="1"
                         :max="1000"
-                        :step="1"
-                        :precision="0"
+                        :step="0.01"
+                        :precision="2"
                         :class="{
                           'buy-amount-modified':
                             Number(item.buyamount) !==
@@ -604,6 +604,13 @@
                     class="read-only-input"
                   />
                 </el-form-item>
+                <el-form-item label="订单补贴总额">
+                  <el-input
+                    :value="orderSubsidyTotal"
+                    readonly
+                    class="read-only-input"
+                  />
+                </el-form-item>
               </div>
             </div>
           </div>
@@ -759,10 +766,7 @@
                 <template #label>
                   <span class="cancel-file-label">
                     <span>取消订单说明</span>
-                    <span
-                      v-if="cancelOrderReason"
-                      class="cancel-order-reason"
-                    >
+                    <span v-if="cancelOrderReason" class="cancel-order-reason">
                       {{ cancelOrderReason }}
                     </span>
                   </span>
@@ -1035,6 +1039,36 @@ const state = reactive({
   cancelorderreasons: [],
 });
 
+const orderSubsidyTotal = computed(() => {
+  const buyAmount = state.orderContentList[0]?.buyamount;
+  const totalSubsidyAmount = state.paymentPlan.totalSubsidyAmount;
+  if (
+    buyAmount === null ||
+    buyAmount === undefined ||
+    buyAmount === "" ||
+    totalSubsidyAmount === null ||
+    totalSubsidyAmount === undefined ||
+    totalSubsidyAmount === ""
+  ) {
+    return "--";
+  }
+
+  const buyAmountNumber = Number(buyAmount);
+  const subsidyAmountNumber = Number(totalSubsidyAmount);
+  if (
+    !Number.isFinite(buyAmountNumber) ||
+    !Number.isFinite(subsidyAmountNumber)
+  ) {
+    return "--";
+  }
+
+  const buyAmountCents = Math.round(buyAmountNumber * 100);
+  const subsidyAmountCents = Math.round(subsidyAmountNumber * 100);
+  return (Math.floor((buyAmountCents * subsidyAmountCents) / 100) / 100).toFixed(
+    2,
+  );
+});
+
 const cancelOrderReason = computed(() => {
   const cancelcode = state.orderInfoForm.cancelcode;
   if (cancelcode === "" || cancelcode === null || cancelcode === undefined) {
@@ -1157,11 +1191,11 @@ const cancelBuyAmountChange = (index) => {
 const saveBuyAmount = (index) => {
   const newBuyAmount = Number(state.orderContentList[index].buyamount);
   if (
-    !Number.isInteger(newBuyAmount) ||
+    !Number.isFinite(newBuyAmount) ||
     newBuyAmount < 1 ||
     newBuyAmount > 1000
   ) {
-    ElMessage.warning("购买数量必须为1至1000之间的整数！");
+    ElMessage.warning("购买数量必须为1至1000之间，最多两位小数！");
     return;
   }
 

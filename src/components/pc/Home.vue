@@ -125,6 +125,12 @@
               path="/hotlineconfig"
               >热线配置</el-menu-item
             >
+            <el-menu-item
+              v-if="state.userlevel >= 0 && state.userlevel < 3"
+              index="1-17"
+              path="/anjuidmap"
+              >安居ID映射</el-menu-item
+            >
           </el-sub-menu>
           <!-- <el-menu-item index="2" v-if="showOthers" path="/tasks">
             <el-icon><paperclip /></el-icon>
@@ -348,6 +354,9 @@ const handleSelect = (key, keyPath) => {
       return;
     case "1-16":
       router.push("/hotlineconfig");
+      return;
+    case "1-17":
+      router.push("/anjuidmap");
       return;
     default:
       break;

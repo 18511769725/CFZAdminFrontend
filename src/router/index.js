@@ -157,6 +157,11 @@ const routes = [
         name: "热线配置",
         component: () => import("../components/pc/HotlineConfigView.vue"),
       },
+      {
+        path: "/anjuidmap",
+        name: "安居ID映射",
+        component: () => import("../components/pc/AnjuIdMapView.vue"),
+      },
     ],
   },
   {

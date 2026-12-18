@@ -1080,11 +1080,13 @@ const formatMoneyShort = (value) => {
 }
 
 .rank-list {
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 8px;
+  min-width: 0;
 }
 
 .rank-item {
@@ -1092,6 +1094,8 @@ const formatMoneyShort = (value) => {
   align-items: center;
   gap: 10px;
   padding: 10px;
+  min-width: 0;
+  box-sizing: border-box;
   border-radius: 12px;
   background: #f7faff;
   border: 1px solid #e0ebff;
@@ -1204,6 +1208,8 @@ const formatMoneyShort = (value) => {
 }
 
 .rank-title {
+  min-width: 0;
+  max-width: 100%;
   font-size: 13px;
   color: #173964;
   font-weight: 600;
