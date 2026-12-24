@@ -139,6 +139,9 @@
         <div class="section-head">
           <h2>企业订单汇总</h2>
           <span>按企业统计各产品线订单与补贴情况</span>
+            <el-button type="primary" plain @click="handleExportA">
+            导出数据
+            </el-button>
         </div>
         <el-table
           :data="orderTableRows"
@@ -211,6 +214,9 @@
       <div class="section section-usage-statistics">
         <div class="section-head">
           <h2>权益使用量统计分析</h2>
+          <el-button type="primary" plain @click="handleExportB">
+            导出数据
+          </el-button>
         </div>
         <el-table
           :data="state.usageStatistics"
@@ -312,6 +318,8 @@ import { computed, onMounted, ref, reactive } from "vue";
 import { ElMessage } from "element-plus";
 import request from "../../utils/request";
 import store from "../../store";
+import ExcelJS from "exceljs";
+import { saveAs } from "file-saver";
 
 const loading = ref(false);
 const hasLoaded = ref(false);
@@ -1300,6 +1308,215 @@ const getuseagestatistics = () => {
     });
 };
 
+const handleExportA = async () => {
+  const rows = orderTableRows.value;
+  if (!rows.length) {
+    ElMessage.warning("暂无数据可导出");
+    return;
+  }
+
+  try {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("企业订单汇总");
+
+    // 列定义
+    ws.columns = [
+      { header: "序号", key: "index", width: 8 },
+      { header: "企业名称", key: "ccompanyname", width: 26 },
+      { header: "企业类型", key: "ccompanygrade", width: 12 },
+      { header: "资源类型", key: "categoryName", width: 12 },
+      { header: "供应商", key: "bcompanyname", width: 26 },
+      { header: "产品名称", key: "producttitle", width: 30 },
+      { header: "服务方式", key: "servicetype", width: 26 },
+      { header: "服务金额", key: "subsidyamount", width: 16 },
+      { header: "总服务金额", key: "companySubsidy", width: 16 },
+    ];
+
+    const toAmount = (v) => {
+      if (v === null || v === undefined || v === "") return "";
+      const n = Number(v);
+      return Number.isFinite(n) ? n : "";
+    };
+
+    // 数据行
+    rows.forEach((r) => {
+      ws.addRow({
+        index: r.index ?? "",
+        ccompanyname: r.ccompanyname ?? "",
+        ccompanygrade: r.ccompanygrade ?? "",
+        categoryName: r.categoryName ?? "",
+        bcompanyname: r.bcompanyname ?? "",
+        producttitle: r.producttitle ?? "",
+        servicetype: r.servicetype ?? "",
+        subsidyamount: toAmount(r.subsidyamount),
+        companySubsidy: toAmount(r.companySubsidy),
+      });
+    });
+
+    ws.getColumn("subsidyamount").numFmt = '"¥"#,##0.00';
+    ws.getColumn("companySubsidy").numFmt = '"¥"#,##0.00';
+
+    // 合并单元格
+    // 列号从 1 开始：1序号 2企业名 3企业类型 4资源类型 5供应商 6产品 7服务方式 8服务金额 9总服务金额
+    const companyCols = [1, 2, 3, 9];
+    const catCol = 4;
+
+    rows.forEach((row, i) => {
+      const startRow = i + 2; // 第1行是表头，数据从第2行开始
+      if (row.isCompanyFirst && row.companyRowCount > 1) {
+        const endRow = startRow + row.companyRowCount - 1;
+        companyCols.forEach((col) => {
+          ws.mergeCells(startRow, col, endRow, col);
+        });
+      }
+      if (row.isCategoryFirst && row.categoryRowCount > 1) {
+        const endRow = startRow + row.categoryRowCount - 1;
+        ws.mergeCells(startRow, catCol, endRow, catCol);
+      }
+    });
+
+    // 样式：表头加粗居中，全表垂直居中
+    const headerRow = ws.getRow(1);
+    headerRow.font = { bold: true };
+    headerRow.alignment = { vertical: "middle", horizontal: "center" };
+    ws.eachRow((row) => {
+      row.alignment = {
+        vertical: "middle",
+        horizontal: "center",
+        wrapText: true,
+      };
+    });
+
+    // 输出
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const today = new Date().toLocaleDateString("zh-CN").replace(/\//g, "-");
+    saveAs(blob, `企业订单汇总_${today}.xlsx`);
+  } catch (e) {
+    console.error("导出失败", e);
+    ElMessage.error("导出失败，请稍后重试");
+  }
+};
+
+const handleExportB = async () => {
+  const rows = Array.isArray(state.usageStatistics)
+    ? state.usageStatistics
+    : [];
+  if (!rows.length) {
+    ElMessage.warning("暂无数据可导出");
+    return;
+  }
+
+  try {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("权益使用量统计分析");
+
+    // 列宽
+    ws.columns = [
+      { width: 8 },  // 1 序号
+      { width: 24 }, // 2 企业名称
+      { width: 14 }, // 3 免费房源套数
+      { width: 14 }, // 4 已使用套数
+      { width: 14 }, // 5 五折房源套数
+      { width: 14 }, // 6 已使用套数
+      { width: 14 }, // 7 七折房源套数
+      { width: 14 }, // 8 已使用套数
+      { width: 16 }, // 9 总授予额度
+      { width: 16 }, // 10 已使用额度
+      { width: 16 }, // 11 额度使用占比
+      { width: 22 }, // 12 康护服务名称
+      { width: 16 }, // 13 康护服务总价
+      { width: 14 }, // 14 康护服务人数
+      { width: 16 }, // 15 康护服务使用状态
+    ];
+
+    // 表头（两行）
+    // 第1行：分组标题 + 跨两行的单列
+    const headerRow1 = ws.addRow([
+      "序号", "企业名称",
+      "安居权益", "", "", "", "", "",
+      "悦享权益", "", "",
+      "康护权益", "", "", "",
+    ]);
+    // 第2行：子列标题
+    const headerRow2 = ws.addRow([
+      "", "",
+      "免费房源套数", "已使用套数", "五折房源套数", "已使用套数", "七折房源套数", "已使用套数",
+      "总授予额度", "已使用额度", "额度使用占比",
+      "康护服务名称", "康护服务总价", "康护服务人数", "康护服务使用状态",
+    ]);
+
+    // 纵向合并（序号、企业名称 跨两行）
+    ws.mergeCells(1, 1, 2, 1);
+    ws.mergeCells(1, 2, 2, 2);
+
+    // 横向合并分组标题
+    ws.mergeCells(1, 3, 1, 8);   // 安居权益
+    ws.mergeCells(1, 9, 1, 11);  // 悦享权益
+    ws.mergeCells(1, 12, 1, 15); // 康护权益
+
+    // 数据行
+    const usageNumber = (v) =>
+      v === null || v === undefined || v === "" ? 0 : v;
+    const usageStatusText = (s) =>
+      s === "USED" ? "已使用" : s === "UNUSED" ? "未使用" : usageNumber(s);
+    const creditRate = (r) => {
+      const total = Number(r?.yuexiangtotalcredit || 0);
+      const used = Number(r?.yuexiangusedcredit || 0);
+      if (!Number.isFinite(total) || !Number.isFinite(used) || total === 0)
+        return "0.00%";
+      return ((used / total) * 100).toFixed(2) + "%";
+    };
+
+    rows.forEach((r, i) => {
+      ws.addRow([
+        i + 1,
+        r.ccompanyname ?? "",
+        usageNumber(r.freetotalcount) + "套",
+        usageNumber(r.freeusedcount) + "套",
+        usageNumber(r.halftotalcount) + "套",
+        usageNumber(r.halfusedcount) + "套",
+        usageNumber(r.lesstotalcount) + "套",
+        usageNumber(r.lessusedcount) + "套",
+        usageNumber(r.yuexiangtotalcredit) + "积分",
+        usageNumber(r.yuexiangusedcredit) + "积分",
+        creditRate(r),
+        r.kanghuproducttitle ?? "",
+        usageNumber(r.kanghutotalprice) + "积分",
+        usageNumber(r.kanghuusepersons) + "人",
+        usageStatusText(r.kanghuusestatus),
+      ]);
+    });
+    //样式
+    [headerRow1, headerRow2].forEach((hr) => {
+      hr.font = { bold: true };
+      hr.alignment = { vertical: "middle", horizontal: "center" };
+    });
+    ws.eachRow((row, rowNumber) => {
+      if (rowNumber > 2) {
+        row.alignment = {
+          vertical: "middle",
+          horizontal: "center",
+          wrapText: true,
+        };
+      }
+    });
+
+    // 输出
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const today = new Date().toLocaleDateString("zh-CN").replace(/\//g, "-");
+    saveAs(blob, `权益使用量统计分析_${today}.xlsx`);
+  } catch (e) {
+    console.error("导出失败", e);
+    ElMessage.error("导出失败，请稍后重试");
+  }
+};
+
 onMounted(() => {
   fetchBiData();
   // getcompanyproductsdata("0");
@@ -1496,6 +1713,7 @@ onMounted(() => {
 
 .section-head h2 {
   margin: 0;
+  margin-right: auto; 
   font-size: 18px;
   font-weight: 700;
 }
@@ -1722,8 +1940,10 @@ onMounted(() => {
   }
 
   .section-head {
-    flex-direction: column;
-    align-items: flex-start;
+    display: flex;
+    flex-direction: row;        /* 关键：改为横向排列 */
+    align-items: center;        /* 垂直居中 */
+    gap: 8px;  
   }
 }
 
